@@ -1,0 +1,30 @@
+# Macht aus der Vorabversion v0.42 eine normale Version: Ein Push auf den Zweig "freigeben/v0.42" genügt.
+# Erst danach bietet Papas Assistent das Update an. Der Zweig wird anschließend gelöscht.
+name: Freigeben
+
+on:
+  push:
+    branches: ['freigeben/v*']
+
+permissions:
+  contents: write
+
+jobs:
+  freigeben:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Freigeben
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          TAG="${BRANCH#freigeben/}"
+          if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]; then echo "Ungueltiger Zweigname: $BRANCH"; exit 1; fi
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --prerelease=false --latest
+
+      - name: Zweig aufraeumen
+        env:
+          BRANCH: ${{ github.ref_name }}
+        run: git push origin --delete "$BRANCH"

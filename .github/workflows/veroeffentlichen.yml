@@ -1,0 +1,50 @@
+# Legt aus einem Zweig "release/v0.42" eine VORABVERSION an (Papas Assistent sieht sie noch nicht).
+# Der Zweig enthält die Datei BlindenAssistent-0.42-portabel.zip und optional NEU.txt (Text für das Release).
+# Danach wird der Zweig gelöscht, damit das Repository klein bleibt.
+name: Veroeffentlichen (Vorabversion)
+
+on:
+  push:
+    branches: ['release/v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Version pruefen
+        id: version
+        env:
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          TAG="${BRANCH#release/}"
+          if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]; then echo "Ungueltiger Zweigname: $BRANCH"; exit 1; fi
+          VERSION="${TAG#v}"
+          ZIP="BlindenAssistent-${VERSION}-portabel.zip"
+          if [ ! -f "$ZIP" ]; then echo "Datei $ZIP fehlt"; exit 1; fi
+          unzip -l "$ZIP" | grep -q "BlindenAssistent/BlindenAssistent.exe" || { echo "ZIP ohne BlindenAssistent.exe"; exit 1; }
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "zip=$ZIP" >> "$GITHUB_OUTPUT"
+
+      - name: Vorabversion anlegen
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+          VERSION: ${{ steps.version.outputs.version }}
+          ZIP: ${{ steps.version.outputs.zip }}
+        run: |
+          SHA=$(sha256sum "$ZIP" | cut -d' ' -f1)
+          NOTES=$( [ -f NEU.txt ] && cat NEU.txt || echo "BlindenAssistent $VERSION" )
+          printf '%s\n\nSHA256: %s\n' "$NOTES" "$SHA" > notes.md
+          gh release create "$TAG" "$ZIP" --repo "$GITHUB_REPOSITORY" --target main \
+            --title "BlindenAssistent $VERSION" --notes-file notes.md --prerelease
+
+      - name: Zweig aufraeumen
+        env:
+          BRANCH: ${{ github.ref_name }}
+        run: git push origin --delete "$BRANCH"
